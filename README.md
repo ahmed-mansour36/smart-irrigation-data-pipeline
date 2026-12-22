@@ -34,24 +34,24 @@ Two diagrams, because one graph holding both the storage layers and the job chai
 ```mermaid
 flowchart LR
     subgraph SRC["sources"]
-        A1["NASA weather"]
-        A2["SoilGrids soil"]
-        A3["FAO crops"]
-        A4["crop calendar"]
-        A5["water simulation"]
+        A1["☀️ NASA weather"]
+        A2["🌱 SoilGrids soil"]
+        A3["🌾 FAO crops"]
+        A4["📅 crop calendar"]
+        A5["💧 water simulation"]
     end
 
-    RAW[("S3 raw<br/>five folders")]
+    RAW[("🪣 S3 raw<br/>five folders")]
 
     subgraph LOADS["loads"]
-        L1["00d weather"]
-        L2["00a soil"]
-        L3["00b crop"]
-        L4["00c calendar"]
-        L5["05 water"]
+        L1["⚙️ 00d weather"]
+        L2["⚙️ 00a soil"]
+        L3["⚙️ 00b crop"]
+        L4["⚙️ 00c calendar"]
+        L5["⚙️ 05 water"]
     end
 
-    PROC[("S3 processed<br/>shared tables")]
+    PROC[("🪣 S3 processed<br/>shared tables")]
 
     SRC --> RAW
     RAW --> LOADS
@@ -71,28 +71,28 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    PROC[("S3 processed<br/>shared tables")]
+    PROC[("🪣 S3 processed<br/>shared tables")]
 
     subgraph FIELD["field branch"]
-        J01["01 field info"]
-        J03["03 stages"]
-        J02["02 field days"]
-        J04["04 ml ready"]
+        J01["⚙️ 01 field info"]
+        J03["⚙️ 03 stages"]
+        J02["⚙️ 02 field days"]
+        J04["⚙️ 04 ml ready"]
     end
 
     subgraph IRR["irrigation branch"]
-        J05B["05b water fill"]
-        J06["06 weather + water"]
-        J07["07 + crop calendar"]
-        J08["08 + stages"]
+        J05B["💧 05b water fill"]
+        J06["💧 06 weather + water"]
+        J07["⚙️ 07 + crop calendar"]
+        J08["⚙️ 08 + stages"]
     end
 
     subgraph CUR["S3 curated"]
-        C1[("final ML dataset")]
-        C2[("curated irrigation")]
+        C1[("🗄️ final ML dataset")]
+        C2[("🗄️ curated irrigation")]
     end
 
-    AT["Athena"]
+    AT["📊 Athena"]
 
     PROC --> J01
     PROC --> J03
