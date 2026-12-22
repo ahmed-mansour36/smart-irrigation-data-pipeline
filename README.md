@@ -29,7 +29,7 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 
 ## Architecture
 
-Two diagrams, because one graph holding both the storage layers and the job chain had to be scrolled to be read. The first shows where the data sits, the second shows what runs over it.
+Two diagrams, because one graph holding both the storage layers and the job chain had to be scrolled to be read. The first shows where the data sits. The second shows what runs over it, starting from the processed tables both branches read.
 
 ```mermaid
 flowchart LR
@@ -53,7 +53,11 @@ flowchart LR
 
     PROC[("📦 S3 processed<br/>shared tables")]
 
-    SRC --> RAW
+    A1 --> RAW
+    A2 --> RAW
+    A3 --> RAW
+    A4 --> RAW
+    A5 --> RAW
     RAW --> L1
     RAW --> L2
     RAW --> L3
@@ -79,8 +83,6 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    PROC[("📦 S3 processed<br/>shared tables")]
-
     subgraph FIELD["field branch"]
         J01["⚙️ 01 field info"]
         J03["⚙️ 03 stages"]
@@ -102,9 +104,6 @@ flowchart TB
 
     AT["📊 Athena"]
 
-    PROC --> J01
-    PROC --> J03
-    PROC --> J05B
     J01 --> J02
     J02 --> J04
     J03 --> J04
@@ -116,13 +115,11 @@ flowchart TB
     C1 --> AT
     C2 --> AT
 
-    classDef s3 fill:#14532D,stroke:#0C3A20,color:#EAF5EC
     classDef field fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
     classDef irr fill:#E8F1FA,stroke:#7FA9CC,color:#123A57
     classDef curated fill:#176EB2,stroke:#0F5285,color:#FFFFFF
     classDef ext fill:#1F2937,stroke:#111827,color:#FFFFFF
 
-    class PROC s3
     class J01,J02,J03,J04 field
     class J05B,J06,J07,J08 irr
     class C1,C2 curated
