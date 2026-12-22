@@ -41,7 +41,7 @@ flowchart LR
         A5["💧 water simulation"]
     end
 
-    RAW[("🪣 S3 raw<br/>five folders")]
+    RAW[("📦 S3 raw<br/>five folders")]
 
     subgraph LOADS["loads"]
         L1["⚙️ 00d weather"]
@@ -51,11 +51,19 @@ flowchart LR
         L5["⚙️ 05 water"]
     end
 
-    PROC[("🪣 S3 processed<br/>shared tables")]
+    PROC[("📦 S3 processed<br/>shared tables")]
 
     SRC --> RAW
-    RAW --> LOADS
-    LOADS --> PROC
+    RAW --> L1
+    RAW --> L2
+    RAW --> L3
+    RAW --> L4
+    RAW --> L5
+    L1 --> PROC
+    L2 --> PROC
+    L3 --> PROC
+    L4 --> PROC
+    L5 --> PROC
 
     classDef src fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
     classDef s3 fill:#14532D,stroke:#0C3A20,color:#EAF5EC
@@ -71,7 +79,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    PROC[("🪣 S3 processed<br/>shared tables")]
+    PROC[("📦 S3 processed<br/>shared tables")]
 
     subgraph FIELD["field branch"]
         J01["⚙️ 01 field info"]
