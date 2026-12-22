@@ -24,7 +24,7 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 - **Storage** · 3 S3 layers: raw, processed, curated
 - **Compute** · 14 AWS Glue jobs in PySpark: thirteen scripts in `glue/`, plus a `crop_calendar` job that only appears in the console
 - **Curated** · three intermediate tables on the irrigation branch, and the ML-ready dataset at the end of the field branch
-- **Output** · 7,100,070 rows in the final ML-ready dataset
+- **Output** · 7,100,070 rows in the final ML-ready dataset, as counted by the original AWS run. The corrections made in this repository postdate that run, so the chain as it stands here would produce a different count, which has not been measured
 - **Evidence** · the Glue run history, the bucket and an Athena query, in the screenshots under [Evidence from AWS](#evidence-from-aws)
 
 ## Architecture
@@ -107,7 +107,7 @@ Joins each field to the calendar row for its crop and explodes `sequence(plantin
 
 ### 05b. water date spine and forward fill
 
-The water table has a row per day of 2025 and the field-day table has a date range of its own, and this job makes the water cover every day of that range. It reads `min(date)` and `max(date)` from `processed/field_daily_operations/`, builds a spine between them with `sequence()`, left joins the water onto it, and carries the last known reading forward with `last(available_water_liters, ignorenulls=True)` over a window ordered by date. Every row is labelled in `water_data_source` as `actual` or `forward_filled`, so a filled day can be told from a measured one. It writes `processed/water_availability_filled/`, needs job 02 to have run, and nothing in this repository reads its output yet (see [Data quality](#data-quality)).
+The water table has a row per day of 2025 and the field-day table has a date range of its own, and this job makes the water cover every day of that range. It reads `min(date)` and `max(date)` from `processed/field_daily_operations/`, builds a spine between them with `sequence()`, left joins the water onto it, and carries the last known reading forward with `last(available_water_liters, ignorenulls=True)` over a window ordered by date. Every row is labelled in `water_data_source` as `actual` or `forward_filled`, so a filled day can be told from a measured one. It writes `processed/water_availability_filled/`, and needs job 02 to have run. Job 06 in this repository reads this table: the original scripts joined `processed/water_availability/`, and the wiring here points at the filled output instead (see [Data quality](#data-quality)).
 
 ### 03. crop_stage_dimension
 
@@ -148,7 +148,7 @@ Computes `days_since_planting` as `datediff(date, planting_date)` and joins the 
 
 ### 04. final_ml_ready_dataset
 
-Takes the field-day grain and left joins weather on `date`, water availability on `date`, soil on `latitude` and `longitude`, and the stage dimension on crop, season and `days_since_planting between start_day and end_day`. Here `days_since_planting` is `datediff(date, planting_date) + 1`, so the first day of the season is day 1 and it lines up with the stage windows above. The result is written to the curated layer partitioned by season. Left joins throughout, so a day with no weather or no stage keeps its row instead of disappearing. The curated dataset is 7,100,070 rows.
+Takes the field-day grain and left joins weather on `date`, water availability on `date`, soil on `latitude` and `longitude`, and the stage dimension on crop, season and `days_since_planting between start_day and end_day`. Here `days_since_planting` is `datediff(date, planting_date) + 1`, so the first day of the season is day 1 and it lines up with the stage windows above. The result is written to the curated layer partitioned by season. Left joins throughout, so a day with no weather or no stage keeps its row instead of disappearing. The original AWS run produced 7,100,070 rows in this dataset. That number predates the corrections in this repository, the 20 May wheat harvest, the `+ 1` in job 08 and job 06 reading the filled water table, so the chain as it stands here would produce a different count that has not been measured.
 
 This job builds its dataset from the processed tables, not from `curated/curated_irrigation/`, which is why the soil join lives here: the irrigation branch stops short of soil and this one carries it.
 
