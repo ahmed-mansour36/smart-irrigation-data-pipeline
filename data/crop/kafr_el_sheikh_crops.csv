@@ -1,0 +1,9 @@
+crop_name,season,growth_stage,duration_days,kc_coefficient,water_requirement_mm_day
+Rice,Summer,Initial,30,1.05,6.5
+Rice,Summer,Development,30,1.2,9.0
+Rice,Summer,Mid-Season,45,1.4,11.2
+Rice,Summer,Late-Season,25,0.95,7.0
+Wheat,Winter,Initial,25,0.4,2.1
+Wheat,Winter,Development,35,0.75,4.5
+Wheat,Winter,Mid-Season,50,1.15,6.8
+Wheat,Winter,Late-Season,30,0.45,2.8
