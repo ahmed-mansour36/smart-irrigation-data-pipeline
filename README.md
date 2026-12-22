@@ -37,22 +37,31 @@ flowchart TB
     D["Crop calendar<br/>planting and harvest"]
     E["Water simulation<br/>365 days"]
     RAW[("S3 raw<br/>five source folders")]
-    L1["00d load_weather<br/>weather CSVs to Parquet"]
-    L2["00a load_soil<br/>soil CSV to Parquet"]
-    L3["00b load_crop<br/>crop CSV to Parquet"]
-    L4["00c load_crop_calendar<br/>calendar CSV to Parquet"]
-    L5["05 water_availability<br/>water CSV to Parquet"]
+    L1["00d load_weather<br/>weather CSVs"]
+    L2["00a load_soil<br/>soil CSV"]
+    L3["00b load_crop<br/>crop CSV"]
+    L4["00c load_crop_calendar<br/>calendar CSV"]
+    L5["05 water_availability<br/>water CSV"]
     PROC[("S3 processed<br/>the tables every job reads")]
-    J01["01 field_information<br/>fields from the soil coordinates"]
-    J03["03 crop_stage_dimension<br/>stages, kc, water requirement"]
-    J02["02 field_daily_operations<br/>one row per field per day"]
-    J04["04 final_ml_ready_dataset<br/>weather + water + soil + stages"]
-    J05B["05b water_date_spine_forward_fill<br/>fills water across job 02's date range"]
-    J06["06 curated_weather_water<br/>weather and filled water on date"]
-    J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
-    J08["08 curated_irrigation<br/>adds stages, days_since_planting + 1"]
-    C1[("final_ml_ready_dataset<br/>S3 curated, partitioned by season")]
-    C2[("curated_irrigation<br/>S3 curated, irrigation branch")]
+
+    subgraph FIELD["Field branch"]
+        J01["01 field_information<br/>fields from the soil<br/>coordinates"]
+        J03["03 crop_stage_dimension<br/>stages, kc, water<br/>requirement"]
+        J02["02 field_daily_operations<br/>one row per field<br/>per day"]
+        J04["04 final_ml_ready_dataset<br/>weather + water +<br/>soil + stages"]
+    end
+
+    subgraph IRR["Irrigation branch"]
+        J05B["05b water_date_spine<br/>forward_fill<br/>fills water over job 02's dates"]
+        J06["06 curated_weather_water<br/>weather and filled<br/>water on date"]
+        J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
+        J08["08 curated_irrigation<br/>adds stages,<br/>days_since_planting + 1"]
+    end
+
+    subgraph CUR["S3 curated"]
+        C1[("final_ml_ready_dataset<br/>partitioned by season")]
+        C2[("curated_irrigation<br/>irrigation branch")]
+    end
     AT["Amazon Athena<br/>queries the curated table"]
 
     A --> RAW
