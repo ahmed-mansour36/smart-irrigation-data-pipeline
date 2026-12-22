@@ -30,9 +30,8 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 ## Architecture
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph SRC["Source data"]
-        direction LR
         A["NASA POWER<br/>daily weather"]
         B["SoilGrids<br/>clay, sand, silt"]
         C["FAO coefficients<br/>rice and wheat"]
@@ -41,7 +40,6 @@ flowchart TB
     end
     RAW[("S3 raw<br/>five source folders")]
     subgraph LOADS["Load scripts: raw to processed"]
-        direction LR
         L1["00d load_weather<br/>weather CSVs to Parquet"]
         L2["00a load_soil<br/>soil CSV to Parquet"]
         L3["00b load_crop<br/>crop CSV to Parquet"]
@@ -50,21 +48,18 @@ flowchart TB
     end
     PROC[("S3 processed<br/>the tables every job reads")]
     subgraph FIELD["Field branch"]
-        direction LR
         J01["01 field_information<br/>fields from the soil coordinates"]
         J03["03 crop_stage_dimension<br/>stages, kc, water requirement"]
         J02["02 field_daily_operations<br/>one row per field per day"]
         J04["04 final_ml_ready_dataset<br/>weather + water + soil + stages"]
     end
     subgraph IRR["Irrigation branch"]
-        direction LR
         J05B["05b water_date_spine_forward_fill<br/>fills water across job 02's date range"]
         J06["06 curated_weather_water<br/>weather and filled water on date"]
         J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
         J08["08 curated_irrigation<br/>adds stages, days_since_planting + 1"]
     end
     subgraph CUR["S3 curated"]
-        direction LR
         C1[("final_ml_ready_dataset<br/>partitioned by season")]
         C2[("curated_irrigation<br/>irrigation branch")]
     end
@@ -100,7 +95,6 @@ flowchart TB
     class J05B,J06,J07,J08 irr
     class C1,C2 curated
     class AT ext
-
 ```
 
 Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, apart from job 05, which reads the raw CSV. The bucket name is hard-coded in each of them.
