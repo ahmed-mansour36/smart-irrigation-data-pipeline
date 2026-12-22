@@ -1,4 +1,4 @@
-![Smart Irrigation Data Pipeline](docs/banner.png)
+![Smart Irrigation Data Pipeline](docs/banner-irrigation.png)
 
 # Smart Irrigation Data Pipeline
 
@@ -221,7 +221,7 @@ The screenshots under [Evidence from AWS](#evidence-from-aws) were taken before 
 | `data/crop/kafr_el_sheikh_crops.csv` | 8 rows, 2 crops by 4 stages |
 | `data/crop_calendar/crop_calendar.csv` | 2 rows, one per season |
 | `data/water_availability/kafr_el_sheikh_water_availability.csv` | 365 rows, one per day of 2025 |
-| `docs/banner.png` | The header image at the top of this page |
+| `docs/banner-irrigation.png` | The header image at the top of this page |
 | `docs/architecture.png` | The architecture diagram in [Architecture](#architecture) |
 | `docs/01-glue-final-ml-ready-job-runs.jpg` | Glue console: the final_ml_ready job, eight runs |
 | `docs/02-glue-field-information-job-runs.jpg` | Glue console: the field_information job, two runs |
