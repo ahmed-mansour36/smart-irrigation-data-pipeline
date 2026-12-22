@@ -30,44 +30,46 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 ## Architecture
 
 ```mermaid
-flowchart LR
-    subgraph SRC["Source data"]
-        A["NASA POWER<br/>daily weather"]
-        B["SoilGrids<br/>clay, sand, silt"]
-        C["FAO coefficients<br/>rice and wheat"]
-        D["Crop calendar<br/>planting and harvest"]
-        E["Water simulation<br/>365 days"]
-    end
+flowchart TB
+    A["NASA POWER<br/>daily weather"]
+    B["SoilGrids<br/>clay, sand, silt"]
+    C["FAO coefficients<br/>rice and wheat"]
+    D["Crop calendar<br/>planting and harvest"]
+    E["Water simulation<br/>365 days"]
     RAW[("S3 raw<br/>five source folders")]
-    subgraph LOADS["Load scripts: raw to processed"]
-        L1["00d load_weather<br/>weather CSVs to Parquet"]
-        L2["00a load_soil<br/>soil CSV to Parquet"]
-        L3["00b load_crop<br/>crop CSV to Parquet"]
-        L4["00c load_crop_calendar<br/>calendar CSV to Parquet"]
-        L5["05 water_availability<br/>water CSV to Parquet"]
-    end
+    L1["00d load_weather<br/>weather CSVs to Parquet"]
+    L2["00a load_soil<br/>soil CSV to Parquet"]
+    L3["00b load_crop<br/>crop CSV to Parquet"]
+    L4["00c load_crop_calendar<br/>calendar CSV to Parquet"]
+    L5["05 water_availability<br/>water CSV to Parquet"]
     PROC[("S3 processed<br/>the tables every job reads")]
-    subgraph FIELD["Field branch"]
-        J01["01 field_information<br/>fields from the soil coordinates"]
-        J03["03 crop_stage_dimension<br/>stages, kc, water requirement"]
-        J02["02 field_daily_operations<br/>one row per field per day"]
-        J04["04 final_ml_ready_dataset<br/>weather + water + soil + stages"]
-    end
-    subgraph IRR["Irrigation branch"]
-        J05B["05b water_date_spine_forward_fill<br/>fills water across job 02's date range"]
-        J06["06 curated_weather_water<br/>weather and filled water on date"]
-        J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
-        J08["08 curated_irrigation<br/>adds stages, days_since_planting + 1"]
-    end
-    subgraph CUR["S3 curated"]
-        C1[("final_ml_ready_dataset<br/>partitioned by season")]
-        C2[("curated_irrigation<br/>irrigation branch")]
-    end
+    J01["01 field_information<br/>fields from the soil coordinates"]
+    J03["03 crop_stage_dimension<br/>stages, kc, water requirement"]
+    J02["02 field_daily_operations<br/>one row per field per day"]
+    J04["04 final_ml_ready_dataset<br/>weather + water + soil + stages"]
+    J05B["05b water_date_spine_forward_fill<br/>fills water across job 02's date range"]
+    J06["06 curated_weather_water<br/>weather and filled water on date"]
+    J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
+    J08["08 curated_irrigation<br/>adds stages, days_since_planting + 1"]
+    C1[("final_ml_ready_dataset<br/>S3 curated, partitioned by season")]
+    C2[("curated_irrigation<br/>S3 curated, irrigation branch")]
     AT["Amazon Athena<br/>queries the curated table"]
 
-    SRC --> RAW
-    RAW --> LOADS
-    LOADS --> PROC
+    A --> RAW
+    B --> RAW
+    C --> RAW
+    D --> RAW
+    E --> RAW
+    RAW --> L1
+    RAW --> L2
+    RAW --> L3
+    RAW --> L4
+    RAW --> L5
+    L1 --> PROC
+    L2 --> PROC
+    L3 --> PROC
+    L4 --> PROC
+    L5 --> PROC
     PROC --> J01
     PROC --> J03
     PROC --> J05B
