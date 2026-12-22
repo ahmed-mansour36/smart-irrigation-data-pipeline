@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Output of the ingestion scripts when they run next to them.
+# The copies that belong in the repository are the ones under data/.
+ingestion/*.csv
+/*.csv
+
+# The clipped SoilGrids rasters are not part of this repository
+*.tif
+*.tiff
+
+# Local Spark and Glue
+.spark-warehouse/
+metastore_db/
+derby.log
+*.egg-info/
