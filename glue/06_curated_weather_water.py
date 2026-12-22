@@ -1,7 +1,7 @@
 """Glue job 6: the first curated step, weather joined to water.
 
 Reads   s3://smart-irrigation-data-11/processed/weather/ and
-        s3://smart-irrigation-data-11/processed/water_availability/ (parquet)
+        s3://smart-irrigation-data-11/processed/water_availability_filled/ (parquet)
 Writes  s3://smart-irrigation-data-11/curated/curated_weather_water/ (parquet)
 """
 import sys
@@ -16,7 +16,7 @@ spark = glueContext.spark_session
 
 # 2. Read Processed Tables
 weather_path = "s3://smart-irrigation-data-11/processed/weather/"
-water_path = "s3://smart-irrigation-data-11/processed/water_availability/"
+water_path = "s3://smart-irrigation-data-11/processed/water_availability_filled/"
 
 df_weather = spark.read.parquet(weather_path)
 df_water = spark.read.parquet(water_path)
