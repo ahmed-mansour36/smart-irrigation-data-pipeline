@@ -29,79 +29,97 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 
 ## Architecture
 
+Two diagrams, because one graph holding both the storage layers and the job chain had to be scrolled to be read. The first shows where the data sits, the second shows what runs over it.
+
 ```mermaid
 flowchart TB
-    A["NASA POWER<br/>daily weather"]
-    B["SoilGrids<br/>clay, sand, silt"]
-    C["FAO coefficients<br/>rice and wheat"]
-    D["Crop calendar<br/>planting and harvest"]
-    E["Water simulation<br/>365 days"]
-    RAW[("S3 raw<br/>five source folders")]
-    L1["00d load_weather<br/>weather CSVs"]
-    L2["00a load_soil<br/>soil CSV"]
-    L3["00b load_crop<br/>crop CSV"]
-    L4["00c load_crop_calendar<br/>calendar CSV"]
-    L5["05 water_availability<br/>water CSV"]
-    PROC[("S3 processed<br/>the tables every job reads")]
-
-    subgraph FIELD["Field branch"]
-        J01["01 field_information<br/>fields from the soil<br/>coordinates"]
-        J03["03 crop_stage_dimension<br/>stages, kc, water<br/>requirement"]
-        J02["02 field_daily_operations<br/>one row per field<br/>per day"]
-        J04["04 final_ml_ready_dataset<br/>weather + water +<br/>soil + stages"]
+    subgraph SRC["sources"]
+        direction LR
+        A1["NASA weather"]
+        A2["SoilGrids soil"]
+        A3["FAO crops"]
+        A4["crop calendar"]
+        A5["water simulation"]
     end
 
-    subgraph IRR["Irrigation branch"]
-        J05B["05b water_date_spine<br/>forward_fill"]
-        J06["06 curated_weather_water<br/>weather and filled<br/>water on date"]
-        J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
-        J08["08 curated_irrigation<br/>adds stages,<br/>days_since_planting + 1"]
+    RAW[("S3 raw<br/>five folders")]
+
+    subgraph LOADS["loads"]
+        direction LR
+        L1["00d weather"]
+        L2["00a soil"]
+        L3["00b crop"]
+        L4["00c calendar"]
+        L5["05 water"]
+    end
+
+    PROC[("S3 processed<br/>shared tables")]
+
+    SRC --> RAW
+    RAW --> LOADS
+    LOADS --> PROC
+
+    classDef src fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
+    classDef s3 fill:#14532D,stroke:#0C3A20,color:#EAF5EC
+    classDef load fill:#F1F7F2,stroke:#8FB894,color:#16351F
+
+    class A1,A2,A3,A4,A5 src
+    class RAW,PROC s3
+    class L1,L2,L3,L4,L5 load
+
+    style SRC fill:#FBF7EE,stroke:#C9B48A,stroke-width:1.5px,color:#1B3A2A
+    style LOADS fill:#F1F7F2,stroke:#8FB894,stroke-width:1.5px,color:#16351F
+```
+
+```mermaid
+flowchart TB
+    PROC[("S3 processed<br/>shared tables")]
+
+    subgraph FIELD["field branch"]
+        direction TB
+        J01["01 field info"]
+        J03["03 stages"]
+        J02["02 field days"]
+        J04["04 ml ready"]
+    end
+
+    subgraph IRR["irrigation branch"]
+        direction TB
+        J05B["05b water fill"]
+        J06["06 weather + water"]
+        J07["07 + crop calendar"]
+        J08["08 + stages"]
     end
 
     subgraph CUR["S3 curated"]
-        C1[("final_ml_ready_dataset<br/>partitioned by season")]
-        C2[("curated_irrigation<br/>irrigation branch")]
+        direction LR
+        C1[("final ML dataset")]
+        C2[("curated irrigation")]
     end
-    AT["Amazon Athena<br/>queries the curated table"]
 
-    A --> RAW
-    B --> RAW
-    C --> RAW
-    D --> RAW
-    E --> RAW
-    RAW --> L1
-    RAW --> L2
-    RAW --> L3
-    RAW --> L4
-    RAW --> L5
-    L1 --> PROC
-    L2 --> PROC
-    L3 --> PROC
-    L4 --> PROC
-    L5 --> PROC
+    AT["Athena"]
+
     PROC --> J01
     PROC --> J03
     PROC --> J05B
     J01 --> J02
     J02 --> J04
     J03 --> J04
-    J05B --> J06 --> J07 --> J08
-    J02 -. date range .-> J05B
+    J05B --> J06
+    J06 --> J07
+    J07 --> J08
     J04 --> C1
     J08 --> C2
     C1 --> AT
+    C2 --> AT
 
-    classDef src fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
     classDef s3 fill:#14532D,stroke:#0C3A20,color:#EAF5EC
-    classDef load fill:#F1F7F2,stroke:#8FB894,color:#16351F
     classDef field fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
     classDef irr fill:#E8F1FA,stroke:#7FA9CC,color:#123A57
     classDef curated fill:#176EB2,stroke:#0F5285,color:#FFFFFF
     classDef ext fill:#1F2937,stroke:#111827,color:#FFFFFF
 
-    class A,B,C,D,E src
-    class RAW,PROC s3
-    class L1,L2,L3,L4,L5 load
+    class PROC s3
     class J01,J02,J03,J04 field
     class J05B,J06,J07,J08 irr
     class C1,C2 curated
@@ -114,7 +132,7 @@ flowchart TB
 
 Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, apart from job 05, which reads the raw CSV. The bucket name is hard-coded in each of them.
 
-The dashed edge is job 05b reading the date range that job 02 wrote. Job 04 does not read job 08's output: the two branches meet only at the curated layer.
+The two branches run side by side. Job 05b needs the date range that job 02 wrote, which is the only link between them, and job 04 does not read job 08's output: they meet again only at the curated layer.
 
 ## Layers
 
