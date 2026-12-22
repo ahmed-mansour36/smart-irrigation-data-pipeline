@@ -29,11 +29,83 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 
 ## Architecture
 
-![Architecture: five source datasets through S3 raw and the five load scripts, into S3 processed, then the field branch (01, 02, 03, 04) and the irrigation branch (05b, 06, 07, 08), meeting at S3 curated and queried in Athena](docs/architecture.png)
+```mermaid
+flowchart TB
+    subgraph SRC["Source data"]
+        direction LR
+        A["NASA POWER<br/>daily weather"]
+        B["SoilGrids<br/>clay, sand, silt"]
+        C["FAO coefficients<br/>rice and wheat"]
+        D["Crop calendar<br/>planting and harvest"]
+        E["Water simulation<br/>365 days"]
+    end
+    RAW[("S3 raw<br/>five source folders")]
+    subgraph LOADS["Load scripts: raw to processed"]
+        direction LR
+        L1["00d load_weather<br/>weather CSVs to Parquet"]
+        L2["00a load_soil<br/>soil CSV to Parquet"]
+        L3["00b load_crop<br/>crop CSV to Parquet"]
+        L4["00c load_crop_calendar<br/>calendar CSV to Parquet"]
+        L5["05 water_availability<br/>water CSV to Parquet"]
+    end
+    PROC[("S3 processed<br/>the tables every job reads")]
+    subgraph FIELD["Field branch"]
+        direction LR
+        J01["01 field_information<br/>fields from the soil coordinates"]
+        J03["03 crop_stage_dimension<br/>stages, kc, water requirement"]
+        J02["02 field_daily_operations<br/>one row per field per day"]
+        J04["04 final_ml_ready_dataset<br/>weather + water + soil + stages"]
+    end
+    subgraph IRR["Irrigation branch"]
+        direction LR
+        J05B["05b water_date_spine_forward_fill<br/>fills water across job 02's date range"]
+        J06["06 curated_weather_water<br/>weather and filled water on date"]
+        J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
+        J08["08 curated_irrigation<br/>adds stages, days_since_planting + 1"]
+    end
+    subgraph CUR["S3 curated"]
+        direction LR
+        C1[("final_ml_ready_dataset<br/>partitioned by season")]
+        C2[("curated_irrigation<br/>irrigation branch")]
+    end
+    AT["Amazon Athena<br/>queries the curated table"]
+
+    SRC --> RAW
+    RAW --> LOADS
+    LOADS --> PROC
+    PROC --> J01
+    PROC --> J03
+    PROC --> J05B
+    J01 --> J02
+    J02 --> J04
+    J03 --> J04
+    J05B --> J06 --> J07 --> J08
+    J02 -. date range .-> J05B
+    J04 --> C1
+    J08 --> C2
+    C1 --> AT
+
+    classDef src fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
+    classDef s3 fill:#14532D,stroke:#0C3A20,color:#EAF5EC
+    classDef load fill:#F1F7F2,stroke:#8FB894,color:#16351F
+    classDef field fill:#F7EFDF,stroke:#C9B48A,color:#1B3A2A
+    classDef irr fill:#E8F1FA,stroke:#7FA9CC,color:#123A57
+    classDef curated fill:#176EB2,stroke:#0F5285,color:#FFFFFF
+    classDef ext fill:#1F2937,stroke:#111827,color:#FFFFFF
+
+    class A,B,C,D,E src
+    class RAW,PROC s3
+    class L1,L2,L3,L4,L5 load
+    class J01,J02,J03,J04 field
+    class J05B,J06,J07,J08 irr
+    class C1,C2 curated
+    class AT ext
+
+```
 
 Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, apart from job 05, which reads the raw CSV. The bucket name is hard-coded in each of them.
 
-The two branches start from the same processed tables and meet only at the curated layer. Job 04 builds the ML-ready dataset from jobs 01, 02 and 03; job 08 finishes the irrigation table. Job 04 does not read job 08's output. The one line that crosses between the branches is job 05b reading the date range that job 02 wrote.
+The dashed edge is job 05b reading the date range that job 02 wrote. Job 04 does not read job 08's output: the two branches meet only at the curated layer.
 
 ## Layers
 
@@ -222,7 +294,6 @@ The screenshots under [Evidence from AWS](#evidence-from-aws) were taken before 
 | `data/crop_calendar/crop_calendar.csv` | 2 rows, one per season |
 | `data/water_availability/kafr_el_sheikh_water_availability.csv` | 365 rows, one per day of 2025 |
 | `docs/banner-irrigation.png` | The header image at the top of this page |
-| `docs/architecture.png` | The architecture diagram in [Architecture](#architecture) |
 | `docs/01-glue-final-ml-ready-job-runs.jpg` | Glue console: the final_ml_ready job, eight runs |
 | `docs/02-glue-field-information-job-runs.jpg` | Glue console: the field_information job, two runs |
 | `docs/03-glue-crop-stage-dimension-job-runs.jpg` | Glue console: the crop_stage_dimension job, three runs including one failed |
