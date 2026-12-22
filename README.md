@@ -52,7 +52,7 @@ flowchart TB
     end
 
     subgraph IRR["Irrigation branch"]
-        J05B["05b water_date_spine<br/>forward_fill<br/>fills water over job 02's dates"]
+        J05B["05b water_date_spine<br/>forward_fill"]
         J06["06 curated_weather_water<br/>weather and filled<br/>water on date"]
         J07["07 curated_weather_water_crop<br/>adds the crop calendar"]
         J08["08 curated_irrigation<br/>adds stages,<br/>days_since_planting + 1"]
@@ -106,6 +106,10 @@ flowchart TB
     class J05B,J06,J07,J08 irr
     class C1,C2 curated
     class AT ext
+
+    style FIELD fill:#FBF7EE,stroke:#C9B48A,stroke-width:1.5px,color:#1B3A2A
+    style IRR fill:#F3F8FD,stroke:#7FA9CC,stroke-width:1.5px,color:#123A57
+    style CUR fill:#EAF2FA,stroke:#176EB2,stroke-width:1.5px,color:#0F3D6B
 ```
 
 Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, apart from job 05, which reads the raw CSV. The bucket name is hard-coded in each of them.
