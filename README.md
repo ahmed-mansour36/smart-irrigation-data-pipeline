@@ -32,9 +32,8 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 Two diagrams, because one graph holding both the storage layers and the job chain had to be scrolled to be read. The first shows where the data sits, the second shows what runs over it.
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph SRC["sources"]
-        direction LR
         A1["NASA weather"]
         A2["SoilGrids soil"]
         A3["FAO crops"]
@@ -45,7 +44,6 @@ flowchart TB
     RAW[("S3 raw<br/>five folders")]
 
     subgraph LOADS["loads"]
-        direction LR
         L1["00d weather"]
         L2["00a soil"]
         L3["00b crop"]
@@ -76,7 +74,6 @@ flowchart TB
     PROC[("S3 processed<br/>shared tables")]
 
     subgraph FIELD["field branch"]
-        direction TB
         J01["01 field info"]
         J03["03 stages"]
         J02["02 field days"]
@@ -84,7 +81,6 @@ flowchart TB
     end
 
     subgraph IRR["irrigation branch"]
-        direction TB
         J05B["05b water fill"]
         J06["06 weather + water"]
         J07["07 + crop calendar"]
@@ -92,7 +88,6 @@ flowchart TB
     end
 
     subgraph CUR["S3 curated"]
-        direction LR
         C1[("final ML dataset")]
         C2[("curated irrigation")]
     end
