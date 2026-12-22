@@ -10,9 +10,9 @@
 ![Parquet](https://img.shields.io/badge/Parquet-50ABF1?style=flat-square)
 ![pandas](https://img.shields.io/badge/pandas-150458?style=flat-square)
 
-Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small fields, and the two decisions that matter there, when to irrigate and how much, are made without soil, weather and crop stage in one place. This project builds that view on AWS. Five source datasets land in S3, four Glue jobs in PySpark turn them into one row per field per day with the weather of that day, the water available, the soil composition and the growth stage attached, and the curated table is ready to query in Athena or to train on.
+Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small fields, and the two decisions that matter there, when to irrigate and how much, are made without soil, weather and crop stage in one place. This project builds that view on AWS. Five source datasets land in S3, five Glue jobs in PySpark turn them into one row per field per day with the weather of that day, the water available, the soil composition and the growth stage attached, and the curated table is ready to query in Athena or to train on.
 
-[Architecture](#architecture) · [Layers](#layers) · [The four Glue jobs](#the-four-glue-jobs) · [Data quality](#data-quality) · [What is in this repository](#what-is-in-this-repository) · [How to reproduce](#how-to-reproduce) · [Author](#author)
+[Architecture](#architecture) · [Layers](#layers) · [The Glue jobs](#the-glue-jobs) · [Evidence from AWS](#evidence-from-aws) · [Data quality](#data-quality) · [What is in this repository](#what-is-in-this-repository) · [How to reproduce](#how-to-reproduce) · [Author](#author)
 
 ## At a glance
 
@@ -22,7 +22,8 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 - **Calendar** · 2 seasons of 2025, wheat from January to April and rice from May to September
 - **Water** · 365 simulated days, seeded at 42
 - **Storage** · 3 S3 layers: raw, processed, curated
-- **Compute** · 4 AWS Glue jobs in PySpark, run in order
+- **Compute** · 5 AWS Glue jobs in PySpark, run in order: four scripts in `glue/`, plus a `crop_calendar` job that only appears in the console
+- **Evidence** · the Glue run history, the bucket and an Athena query, in the screenshots under [Evidence from AWS](#evidence-from-aws)
 
 ## Architecture
 
@@ -34,8 +35,10 @@ flowchart LR
     D["Crop calendar<br/>planting and harvest"] --> RAW
     E["Water simulation<br/>365 days"] --> RAW
     RAW[("S3 raw")] --> PROC[("S3 processed")]
+    PROC --> G0["Glue<br/>crop_calendar"]
     PROC --> G1["Glue job 1<br/>field_information"]
     G1 --> G2["Glue job 2<br/>field_daily_operations"]
+    G0 --> G2
     G2 --> G3["Glue job 3<br/>crop_stage_dimension"]
     G3 --> G4["Glue job 4<br/>final_ml_ready_dataset"]
     G4 --> CUR[("S3 curated<br/>final_ml_ready_dataset")]
@@ -52,9 +55,11 @@ Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-da
 | processed | `s3://smart-irrigation-data-11/processed/` | the Parquet tables the jobs read and write: `soil`, `weather`, `crop`, `crop_calendar`, `water_availability`, then `field_information`, `field_daily_operations` partitioned by season, and `crop_stage_dimension` |
 | curated | `s3://smart-irrigation-data-11/curated/final_ml_ready_dataset/` | one row per field per day, partitioned by season, with weather, water, soil and growth stage joined in |
 
-## The four Glue jobs
+## The Glue jobs
 
-The jobs are a chain: each one reads what the job before it wrote. All four are PySpark on AWS Glue, and each writes `processing_date`, `source_system` and `etl_job_name` alongside the data so a row can be traced back to the run that produced it.
+The jobs are a chain: each one reads what the job before it wrote. All five are PySpark on AWS Glue, and each writes `processing_date`, `source_system` and `etl_job_name` alongside the data so a row can be traced back to the run that produced it.
+
+Four of them have their script in `glue/` and are described below in the order they run. The fifth, `smart-irrigation-crop_calendar-etl`, has eight successful runs in the console and no script in this repository, so what it does beyond its name is not documented here. Job 2 reads `processed/crop_calendar/`, the prefix that job is named after.
 
 ### 1. field_information
 
@@ -93,6 +98,55 @@ Rice adds up to 130 days, which is exactly the 130 days between 1 May and 7 Sept
 
 Takes the field-day grain and left joins weather on `date`, water availability on `date`, soil on `latitude` and `longitude`, and the stage dimension on crop, season and `days_since_planting between start_day and end_day`. `days_since_planting` is `datediff(date, planting_date) + 1`, so the first day of the season is day 1 and it lines up with the stage windows above. The result is written to the curated layer partitioned by season. Left joins throughout, so a day with no weather or no stage keeps its row instead of disappearing.
 
+## Evidence from AWS
+
+Screenshots from the account the pipeline runs in: the Glue jobs and their run history, the bucket with its three layers, and one Athena query over the curated table.
+
+### Glue runs
+
+| Job | Runs shown | Latest run | Duration | Capacity |
+|---|---|---|---|---|
+| `smart-irrigation-field-information-etl` | 2, both succeeded | succeeded | 1m 17s | 10 DPUs, G.1X, Glue 6.0 |
+| `smart-irrigation-crop_calendar-etl` | 8, all succeeded | succeeded | 1m 23s | 10 DPUs, G.1X, Glue 6.0 |
+| `smart-irrigation-crop-stage-dimension-etl` | 3, two succeeded and one failed | succeeded | 1m 1s | 10 DPUs, G.1X, Glue 6.0 |
+| `smart-irrigation-final-ml-ready-etl` | 8, all succeeded | succeeded | 1m 54s | 10 DPUs, G.1X, Glue 6.0 |
+
+![Glue job smart-irrigation-final-ml-ready-etl, eight runs all succeeded](docs/01-glue-final-ml-ready-job-runs.jpg)
+
+*`smart-irrigation-final-ml-ready-etl`: eight runs, all succeeded, the latest in 1m 54s on 10 DPUs at G.1X with Glue 6.0.*
+
+![Glue job smart-irrigation-field-information-etl, two runs both succeeded](docs/02-glue-field-information-job-runs.jpg)
+
+*`smart-irrigation-field-information-etl`: two runs, both succeeded, the latest in 1m 17s.*
+
+![Glue job smart-irrigation-crop-stage-dimension-etl, three runs including one failed](docs/03-glue-crop-stage-dimension-job-runs.jpg)
+
+*`smart-irrigation-crop-stage-dimension-etl`: three runs, two succeeded and the earliest failed after 55 seconds.*
+
+![Glue job smart-irrigation-crop_calendar-etl, eight runs all succeeded](docs/04-glue-crop-calendar-job-runs.jpg)
+
+*`smart-irrigation-crop_calendar-etl`: eight runs, all succeeded, the latest in 1m 23s. The script for this one is not in the repository.*
+
+### S3 layers
+
+![S3 bucket smart-irrigation-data-11 with curated, processed and raw folders](docs/05-s3-bucket-curated-processed-raw.jpg)
+
+*The bucket `smart-irrigation-data-11` at its root: `curated/`, `processed/` and `raw/`.*
+
+![S3 raw prefix with five source folders](docs/06-s3-raw-five-source-folders.jpg)
+
+*Inside `raw/`: `crop_calendar/`, `crop/`, `soil/`, `water availability/` and `weather/`, the five source datasets.*
+
+### Athena
+
+![Athena query editor running a select against the curated table](docs/07-athena-query-completed.jpg)
+
+*Athena, database `smart_irrigation_curated_db`, table `final_ml_ready_dataset`, partitioned. `SELECT * FROM final_ml_ready_dataset ORDER BY date DESC LIMIT 100` completed in 1.138 seconds and scanned 6.08 MB.*
+
+![Athena results grid for the curated table](docs/08-athena-results-curated-table.jpg)
+
+*The first rows of that query: 100 returned, Rice fields on 2025-09-07, the last day of the rice season, with temperature 27.56, humidity 68.35, rainfall 10.04 and wind speed 2.21.*
+
 ## Data quality
 
 One thing in this data is worth knowing before you use it.
@@ -120,13 +174,21 @@ The fix is small, and it belongs in the raster step so the CSV is clean at the s
 | `data/crop_calendar/crop_calendar.csv` | 2 rows, one per season |
 | `data/water_availability/kafr_el_sheikh_water_availability.csv` | 365 rows, one per day of 2025 |
 | `docs/banner.png` | The header image at the top of this page |
+| `docs/01-glue-final-ml-ready-job-runs.jpg` | Glue console: the final_ml_ready job, eight runs |
+| `docs/02-glue-field-information-job-runs.jpg` | Glue console: the field_information job, two runs |
+| `docs/03-glue-crop-stage-dimension-job-runs.jpg` | Glue console: the crop_stage_dimension job, three runs including one failed |
+| `docs/04-glue-crop-calendar-job-runs.jpg` | Glue console: the crop_calendar job, eight runs |
+| `docs/05-s3-bucket-curated-processed-raw.jpg` | S3 console: the bucket root and its three layer folders |
+| `docs/06-s3-raw-five-source-folders.jpg` | S3 console: the five source folders inside `raw/` |
+| `docs/07-athena-query-completed.jpg` | Athena: the query editor, the curated table and a completed run |
+| `docs/08-athena-results-curated-table.jpg` | Athena: the results grid for that query |
 
 Not in this repository yet:
 
-- **The Athena queries.** There are no `.sql` files here, so what was queried and what came back is not published.
-- **The AWS console evidence.** No screenshots of the Glue job runs, the bucket tree or the Athena results.
+- **The Athena queries as files.** One query is in the screenshot above, but there are no `.sql` files here.
+- **The `crop_calendar` Glue job.** It is in the console with eight runs and has no script in this repository.
 - **The clipped SoilGrids rasters.** `clay_clipped.tif`, `sand_clipped.tif` and `silt_clipped.tif` are the input to the soil step and are not in the repository, so `ingestion/02_build_soil_from_raster.py` cannot run as it stands.
-- **The raw to processed load.** All four Glue jobs read the processed layer, and no script here writes the raw CSVs into it as Parquet. That step is missing, so the chain starts at `processed/` rather than at `raw/`.
+- **The raw to processed load.** All four jobs in `glue/` read the processed layer, and no script here writes the raw CSVs into it as Parquet, so the chain starts at `processed/` rather than at `raw/`. The `crop_calendar` job is the one job outside `glue/` that could be part of that load.
 
 ## How to reproduce
 
@@ -143,8 +205,8 @@ Then:
 2. Run the five scripts in `ingestion/` in order. Each writes its CSV next to where you run it, and each file states what it reads and writes in its module docstring.
 3. Upload the CSVs to `s3://smart-irrigation-data-11/raw/` under the five dataset prefixes.
 4. Load the raw CSVs into `processed/` as Parquet. This step is not in the repository, as noted above, and nothing downstream runs without it.
-5. Run the four Glue jobs in order, `glue/01_field_information.py` through `glue/04_final_ml_ready_dataset.py`. Job 2 needs job 1, job 4 needs jobs 2 and 3.
-6. Point Athena at the curated prefix to query the result. The queries themselves are not in this repository.
+5. Run the four Glue jobs in order, `glue/01_field_information.py` through `glue/04_final_ml_ready_dataset.py`. Job 2 needs job 1 and `processed/crop_calendar/` to exist, job 4 needs jobs 2 and 3.
+6. Point Athena at the curated prefix. In the console that is database `smart_irrigation_curated_db` and table `final_ml_ready_dataset`, partitioned by season; the query in the screenshots above returns 100 rows in about a second. The query files themselves are not in this repository.
 
 ## Author
 
