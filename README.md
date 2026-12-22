@@ -39,23 +39,23 @@ flowchart LR
         E["Water simulation<br/>365 days"]
     end
     SRC --> RAW[("S3 raw")]
-    RAW --> JLOAD["00a to 00d loads<br/>soil, crop, calendar, weather"]
+    RAW --> JLOAD["00a-00d<br/>the four loads"]
     JLOAD --> PROC[("S3 processed")]
-    RAW --> J05["05 water<br/>raw to processed"]
+    RAW --> J05["05 water load"]
     J05 --> PROC
     PROC --> J01["01 field_information"]
     PROC --> J03["03 crop_stage_dimension"]
     J01 --> J02["02 field_daily_operations"]
     J02 --> J04["04 final_ml_ready"]
     J03 --> J04
-    PROC --> J05B["05b water spine<br/>+ forward fill"]
-    J05B --> FILL[("S3 processed<br/>water_availability_filled")]
+    PROC --> J05B["05b water fill"]
+    J05B --> FILL[("water_availability_filled")]
     FILL --> J06
     PROC --> J06["06 weather + water"]
     J06 --> J07["07 + crop calendar"]
     J07 --> J08["08 + crop stages"]
-    J08 --> CI[("S3 curated<br/>curated_irrigation")]
-    J04 --> CUR[("S3 curated<br/>final_ml_ready_dataset")]
+    J08 --> CI[("curated_irrigation")]
+    J04 --> CUR[("final_ml_ready_dataset")]
     CUR --> AT["Amazon Athena"]
 ```
 
