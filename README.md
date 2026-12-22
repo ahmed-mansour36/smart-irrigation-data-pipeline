@@ -228,7 +228,13 @@ Not in this repository yet:
 - **The Athena queries as files.** One query is in the screenshot above, but there are no `.sql` files here.
 - **The `crop_calendar` Glue job.** It is in the console with eight runs and has no script in this repository.
 - **The clipped SoilGrids rasters.** `clay_clipped.tif`, `sand_clipped.tif` and `silt_clipped.tif` are the input to the soil step and are not in the repository, so `ingestion/02_build_soil_from_raster.py` cannot run as it stands.
-- **Most of the raw to processed loads.** Job 05 loads the water CSV into `processed/`, and that is the only load script here. The weather, soil, crop and calendar tables have to be in `processed/` as Parquet before the jobs that read them will run, and no script in this repository writes them there. The `crop_calendar` job in the console is the one that could be the calendar's.
+- **The raw to processed loads, three of which block jobs.** Job 05 is the only load script here, and it covers the water. The rest are missing, and they are not cosmetic:
+  - **Weather blocks jobs 04 and 06.** Both read `processed/weather/` expecting `date`, `temperature`, `humidity`, `rainfall`, `wind_speed` and `solar_radiation`. The raw file carries `YEAR, DOY, T2M, RH2M, PRECTOTCORR, WS2M, ALLSKY_SFC_SW_DWN` and no date column at all, so a script has to rename the NASA POWER parameters and build `date` from `YEAR` and `DOY`.
+  - **Crop blocks job 03.** It selects `water_requirement_m3_ha_day`, and `data/crop/kafr_el_sheikh_crops.csv` has six columns without it, so a script has to compute that column.
+  - **Calendar blocks job 02.** `sequence()` needs date or timestamp columns and the CSV carries the two dates as text, so a cast belongs in that load as well.
+  - **Soil is the easy one.** `data/soil/` already has exactly the columns job 01 reads, so that load is a straight CSV to Parquet with nothing to compute.
+
+  Running the pipeline from a clone therefore stops at job 02, at job 03, and at jobs 04 and 06, until those three scripts are added. The jobs that ran in the console had them, which is why the curated table the Athena query reads exists at all.
 
 ## How to reproduce
 
