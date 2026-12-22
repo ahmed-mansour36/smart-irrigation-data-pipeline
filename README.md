@@ -29,37 +29,11 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph SRC["Source data"]
-        A["NASA POWER<br/>daily weather"]
-        B["ISRIC SoilGrids<br/>clay, sand, silt"]
-        C["FAO coefficients<br/>Rice and Wheat"]
-        D["Crop calendar<br/>planting and harvest"]
-        E["Water simulation<br/>365 days"]
-    end
-    SRC --> RAW[("S3 raw")]
-    RAW --> JLOAD["00a-00d<br/>the four loads"]
-    JLOAD --> PROC[("S3 processed")]
-    RAW --> J05["05 water load"]
-    J05 --> PROC
-    PROC --> J01["01 field_information"]
-    PROC --> J03["03 crop_stage_dimension"]
-    J01 --> J02["02 field_daily_operations"]
-    J02 --> J04["04 final_ml_ready"]
-    J03 --> J04
-    PROC --> J05B["05b water fill"]
-    J05B --> FILL[("water_availability_filled")]
-    FILL --> J06
-    PROC --> J06["06 weather + water"]
-    J06 --> J07["07 + crop calendar"]
-    J07 --> J08["08 + crop stages"]
-    J08 --> CI[("curated_irrigation")]
-    J04 --> CUR[("final_ml_ready_dataset")]
-    CUR --> AT["Amazon Athena"]
-```
+![Architecture: five source datasets through S3 raw and the five load scripts, into S3 processed, then the field branch (01, 02, 03, 04) and the irrigation branch (05b, 06, 07, 08), meeting at S3 curated and queried in Athena](docs/architecture.png)
 
 Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, apart from job 05, which reads the raw CSV. The bucket name is hard-coded in each of them.
+
+The two branches start from the same processed tables and meet only at the curated layer. Job 04 builds the ML-ready dataset from jobs 01, 02 and 03; job 08 finishes the irrigation table. Job 04 does not read job 08's output. The one line that crosses between the branches is job 05b reading the date range that job 02 wrote.
 
 ## Layers
 
@@ -248,6 +222,7 @@ The screenshots under [Evidence from AWS](#evidence-from-aws) were taken before 
 | `data/crop_calendar/crop_calendar.csv` | 2 rows, one per season |
 | `data/water_availability/kafr_el_sheikh_water_availability.csv` | 365 rows, one per day of 2025 |
 | `docs/banner.png` | The header image at the top of this page |
+| `docs/architecture.png` | The architecture diagram in [Architecture](#architecture) |
 | `docs/01-glue-final-ml-ready-job-runs.jpg` | Glue console: the final_ml_ready job, eight runs |
 | `docs/02-glue-field-information-job-runs.jpg` | Glue console: the field_information job, two runs |
 | `docs/03-glue-crop-stage-dimension-job-runs.jpg` | Glue console: the crop_stage_dimension job, three runs including one failed |
@@ -260,8 +235,6 @@ The screenshots under [Evidence from AWS](#evidence-from-aws) were taken before 
 Not in this repository yet:
 
 - **The Athena queries as files.** One query is in the screenshot above, but there are no `.sql` files here.
-- **The `crop_calendar` Glue job.** It is in the console with eight runs and has no script in this repository.
-- **The clipped SoilGrids rasters.** `clay_clipped.tif`, `sand_clipped.tif` and `silt_clipped.tif` are the input to the soil step and are not in the repository, so `ingestion/02_build_soil_from_raster.py` cannot run as it stands.
 - **The `crop_calendar` Glue job's own script.** The console shows `smart-irrigation-crop_calendar-etl` with eight runs. `glue/00c_load_crop_calendar.py` here does the same load, but it is not the script that ran in the console.
 - **The clipped SoilGrids rasters.** `clay_clipped.tif`, `sand_clipped.tif` and `silt_clipped.tif` are the input to `ingestion/02_build_soil_from_raster.py` and are not in the repository, so that step needs them before it can run.
 
