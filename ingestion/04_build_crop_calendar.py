@@ -1,8 +1,9 @@
 """Planting and harvest dates for the two growing seasons of 2025.
 
 Reads   nothing: the dates are written out in this file.
-Writes  crop_calendar.csv: Wheat 2025-01-01 to 2025-04-15, Rice 2025-05-01 to
-        2025-09-07 (planting plus 129 days, 130 days inclusive).
+Writes  crop_calendar.csv: Wheat 2025-01-01 to 2025-05-20, which is 140 days and
+        the sum of the four wheat stage durations; Rice 2025-05-01 to 2025-09-07,
+        which is planting plus 129 days, 130 days inclusive.
 S3      this file is the raw calendar layer, s3://smart-irrigation-data-11/raw/crop_calendar/
 """
 import pandas as pd
@@ -10,7 +11,7 @@ from datetime import datetime, timedelta
 
 # Wheat (حسب المصدر)
 wheat_planting = datetime(2025, 1, 1)
-wheat_harvest = datetime(2025, 4, 15)
+wheat_harvest = datetime(2025, 5, 20)
 
 # Rice (130 يوم حسب FAO)
 rice_planting = datetime(2025, 5, 1)

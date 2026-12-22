@@ -10,7 +10,7 @@
 ![Parquet](https://img.shields.io/badge/Parquet-50ABF1?style=flat-square)
 ![pandas](https://img.shields.io/badge/pandas-150458?style=flat-square)
 
-Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small fields, and the two decisions that matter there, when to irrigate and how much, are made without soil, weather and crop stage in one place. This project builds that view on AWS. Five source datasets land in S3, five Glue jobs in PySpark turn them into one row per field per day with the weather of that day, the water available, the soil composition and the growth stage attached, and the curated table is ready to query in Athena or to train on.
+Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small fields, and the two decisions that matter there, when to irrigate and how much, are made without soil, weather and crop stage in one place. This project builds that view on AWS. Five source datasets land in S3, eight Glue jobs in PySpark carry them through the processed layer and build the curated datasets on top, and job 04 puts the weather of that day, the water available, the soil composition and the growth stage on every field-day, ready to query in Athena or to train on.
 
 [Architecture](#architecture) · [Layers](#layers) · [The Glue jobs](#the-glue-jobs) · [Evidence from AWS](#evidence-from-aws) · [Data quality](#data-quality) · [What is in this repository](#what-is-in-this-repository) · [How to reproduce](#how-to-reproduce) · [Author](#author)
 
@@ -19,57 +19,71 @@ Kafr El-Sheikh grows rice in summer and wheat in winter, on a patchwork of small
 - **Soil** · 67,363 pixels from ISRIC SoilGrids, one row per pixel
 - **Weather** · 1,826 days of NASA POWER data, 2021 to 2025
 - **Crops** · 2 crops, 4 growth stages each, coefficients from FAO crop water data
-- **Calendar** · 2 seasons of 2025, wheat from January to April and rice from May to September
+- **Calendar** · 2 seasons of 2025: wheat 1 January to 20 May, rice 1 May to 7 September
 - **Water** · 365 simulated days, seeded at 42
 - **Storage** · 3 S3 layers: raw, processed, curated
-- **Compute** · 5 AWS Glue jobs in PySpark, run in order: four scripts in `glue/`, plus a `crop_calendar` job that only appears in the console
+- **Compute** · 9 AWS Glue jobs in PySpark: eight scripts in `glue/`, plus a `crop_calendar` job that only appears in the console
+- **Curated** · three intermediate tables on the irrigation branch, and the ML-ready dataset at the end of the field branch
 - **Evidence** · the Glue run history, the bucket and an Athena query, in the screenshots under [Evidence from AWS](#evidence-from-aws)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A["NASA POWER<br/>daily weather"] --> RAW
-    B["ISRIC SoilGrids<br/>clay, sand, silt"] --> RAW
-    C["FAO coefficients<br/>Rice and Wheat"] --> RAW
-    D["Crop calendar<br/>planting and harvest"] --> RAW
-    E["Water simulation<br/>365 days"] --> RAW
-    RAW[("S3 raw")] --> PROC[("S3 processed")]
-    PROC --> G0["Glue<br/>crop_calendar"]
-    PROC --> G1["Glue job 1<br/>field_information"]
-    G1 --> G2["Glue job 2<br/>field_daily_operations"]
-    G0 --> G2
-    G2 --> G3["Glue job 3<br/>crop_stage_dimension"]
-    G3 --> G4["Glue job 4<br/>final_ml_ready_dataset"]
-    G4 --> CUR[("S3 curated<br/>final_ml_ready_dataset")]
+    subgraph SRC["Source data"]
+        A["NASA POWER<br/>daily weather"]
+        B["ISRIC SoilGrids<br/>clay, sand, silt"]
+        C["FAO coefficients<br/>Rice and Wheat"]
+        D["Crop calendar<br/>planting and harvest"]
+        E["Water simulation<br/>365 days"]
+    end
+    SRC --> RAW[("S3 raw")]
+    RAW --> J05["05 water<br/>raw to processed"]
+    J05 --> PROC[("S3 processed")]
+    PROC --> J01["01 field_information"]
+    PROC --> J03["03 crop_stage_dimension"]
+    J01 --> J02["02 field_daily_operations"]
+    J02 --> J04["04 final_ml_ready"]
+    J03 --> J04
+    PROC --> J06["06 weather + water"]
+    J06 --> J07["07 + crop calendar"]
+    J07 --> J08["08 + crop stages"]
+    J08 --> CI[("S3 curated<br/>curated_irrigation")]
+    J04 --> CUR[("S3 curated<br/>final_ml_ready_dataset")]
     CUR --> AT["Amazon Athena"]
 ```
 
-Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, and the bucket name is hard-coded in each of them.
+Every job reads and writes Parquet in the same bucket, `s3://smart-irrigation-data-11`, apart from job 05, which reads the raw CSV. The bucket name is hard-coded in each of them.
 
 ## Layers
 
 | Layer | Prefix | What is in it |
 |---|---|---|
 | raw | `s3://smart-irrigation-data-11/raw/` | the five source datasets as they were collected: `weather/` one CSV per year, `soil/` 67,363 pixels, `crop/` 8 stage rows, `crop_calendar/` 2 seasons, `water_availability/` 365 days |
-| processed | `s3://smart-irrigation-data-11/processed/` | the Parquet tables the jobs read and write: `soil`, `weather`, `crop`, `crop_calendar`, `water_availability`, then `field_information`, `field_daily_operations` partitioned by season, and `crop_stage_dimension` |
-| curated | `s3://smart-irrigation-data-11/curated/final_ml_ready_dataset/` | one row per field per day, partitioned by season, with weather, water, soil and growth stage joined in |
+| processed | `s3://smart-irrigation-data-11/processed/` | the Parquet tables the jobs read and write: `soil`, `weather`, `crop`, `crop_calendar` and `water_availability`, then the derived tables `field_information`, `field_daily_operations` partitioned by season, and `crop_stage_dimension` |
+| curated | `s3://smart-irrigation-data-11/curated/` | two routes that stand side by side. `curated_weather_water/`, `curated_weather_water_crop/` and `curated_irrigation/` are the irrigation branch; `final_ml_ready_dataset/` is one row per field per day, partitioned by season, with weather, water, soil and growth stage joined in |
 
 ## The Glue jobs
 
-The jobs are a chain: each one reads what the job before it wrote. All five are PySpark on AWS Glue, and each writes `processing_date`, `source_system` and `etl_job_name` alongside the data so a row can be traced back to the run that produced it.
+Every job in the chain is PySpark on AWS Glue, reads and writes Parquet in `s3://smart-irrigation-data-11`, and adds `processing_date`, `source_system` and `etl_job_name` to its output so a row can be traced back to the run that produced it.
 
-Four of them have their script in `glue/` and are described below in the order they run. The fifth, `smart-irrigation-crop_calendar-etl`, has eight successful runs in the console and no script in this repository, so what it does beyond its name is not documented here. Job 2 reads `processed/crop_calendar/`, the prefix that job is named after.
+Eight of them have their script in `glue/`, and they are described below in the order they run, which is not the order of their file numbers. The ninth, `smart-irrigation-crop_calendar-etl`, has eight successful runs in the console and no script in this repository, so what it does beyond its name is not documented here. Job 02 reads `processed/crop_calendar/`, the prefix that job is named after.
 
-### 1. field_information
+They form two branches. 05, 06, 07 and 08 build the irrigation table from the weather and the water. 01, 02 and 03 build the field tables, and 04 joins those with the processed weather, water and soil into the ML-ready dataset. 04 does not read the output of 08, so the two curated results stand side by side rather than one feeding the other.
+
+### 05. water_availability, raw to processed
+
+The load step, and the only one here that starts at `raw/`. Reads the water simulation CSV, casts `date` to a date and `available_water_liters` to a long, drops rows with a null in any of the three columns and keeps one row per date. Then it validates business rules: the volume must be above zero, the date must be real, and `water_status` must be one of Surplus, Shortage or Normal. What survives is written to `processed/water_availability/`.
+
+### 01. field_information
 
 Reads the soil table and turns every distinct latitude and longitude into a field: `field_id` numbered from `F000001` in coordinate order, an `area_ha` between 3 and 20 hectares seeded at 42, and a `crop_name` of Rice or Wheat seeded at 10. The fields are derived from the real soil pixels, not invented, so there is one field per soil coordinate and the coordinates carry through to every later table.
 
-### 2. field_daily_operations
+### 02. field_daily_operations
 
-Joins each field to the calendar row for its crop and explodes `sequence(planting_date, harvest_date)` into one row per field per day, then writes the result partitioned by season. This is the grain of the whole pipeline: field by day.
+Joins each field to the calendar row for its crop and explodes `sequence(planting_date, harvest_date)` into one row per field per day, then writes the result partitioned by season. This is the grain of the field branch: field by day.
 
-### 3. crop_stage_dimension
+### 03. crop_stage_dimension
 
 Builds the stage table the daily rows are matched against: `start_day` and `end_day` for each growth stage, with no overlap and no gap.
 
@@ -92,11 +106,25 @@ The result, straight from the two crop rows in `data/crop/kafr_el_sheikh_crops.c
 | Wheat | Winter | Mid-Season | 50 | 61 to 110 | 1.15 | 6.8 |
 | Wheat | Winter | Late-Season | 30 | 111 to 140 | 0.45 | 2.8 |
 
-Rice adds up to 130 days, which is exactly the 130 days between 1 May and 7 September in the calendar, so every day of the rice season falls in one stage.
+Rice adds up to 130 days, which is exactly the 130 days between 1 May and 7 September in the calendar. Wheat adds up to 140, which is the 140 days between 1 January and 20 May. Both crops now fit their seasons end to end, so every day of a season falls in one stage.
 
-### 4. final_ml_ready_dataset
+### 06. weather and water
 
-Takes the field-day grain and left joins weather on `date`, water availability on `date`, soil on `latitude` and `longitude`, and the stage dimension on crop, season and `days_since_planting between start_day and end_day`. `days_since_planting` is `datediff(date, planting_date) + 1`, so the first day of the season is day 1 and it lines up with the stage windows above. The result is written to the curated layer partitioned by season. Left joins throughout, so a day with no weather or no stage keeps its row instead of disappearing.
+The first curated step: a left join of the water table onto the weather table on `date`. Only the three business columns are taken from water, so the two sets of metadata columns do not collide. One row per day, with the water that was available on it.
+
+### 07. crop calendar
+
+The temporal join. Each day is matched to every crop whose season covers it, with `col("ww.date").between(col("cc.planting_date"), col("cc.harvest_date"))` rather than an equality on a key, so a day inside a season carries that crop and its planting date, and a day outside every season keeps its row with nulls. Because the wheat and rice seasons overlap for 1 to 20 May (see [Data quality](#data-quality)), those 20 days produce one row per crop. That is the join doing its job, not duplicated data.
+
+### 08. irrigation stages
+
+Computes `days_since_planting` as `datediff(date, planting_date)` and joins the stage dimension on crop, season and `days_since_planting between start_day and end_day`, so every day carries its growth stage, its kc coefficient and its water requirement in both mm and m3 per hectare. Its own log line calls the result ready for soil integration.
+
+### 04. final_ml_ready_dataset
+
+Takes the field-day grain and left joins weather on `date`, water availability on `date`, soil on `latitude` and `longitude`, and the stage dimension on crop, season and `days_since_planting between start_day and end_day`. Here `days_since_planting` is `datediff(date, planting_date) + 1`, so the first day of the season is day 1 and it lines up with the stage windows above. The result is written to the curated layer partitioned by season. Left joins throughout, so a day with no weather or no stage keeps its row instead of disappearing.
+
+This job builds its dataset from the processed tables, not from `curated/curated_irrigation/`, which is why the soil join lives here: the irrigation branch stops short of soil and this one carries it.
 
 ## Evidence from AWS
 
@@ -149,11 +177,15 @@ Screenshots from the account the pipeline runs in: the Glue jobs and their run h
 
 ## Data quality
 
-One thing in this data is worth knowing before you use it.
+Two things in this data are worth knowing before you use it.
 
 **6,949 of the 67,363 soil rows come back with clay, sand and silt all at zero.** That is 10.3% of the table. The nodata mask in `ingestion/02_build_soil_from_raster.py` only drops pixels that return `-9999`, so a pixel that is zero in all three rasters passes it and becomes a row. A pixel with no clay, no sand and no silt is not a soil measurement, and the rows are in the published CSV as they came out of the rasters. They are not filtered today, and they matter twice over: job 1 builds a field from every distinct coordinate in the soil table, so these pixels become fields, and job 4 joins the zeros onto those fields rather than nulls.
 
 The fix is small, and it belongs in the raster step so the CSV is clean at the source: add the zero test to `valid_mask` in `ingestion/02_build_soil_from_raster.py`, dropping pixels where all three fractions are zero, which leaves 60,414 rows. Filtering the table instead works too, but then the field count has to be rebuilt, because the fields are derived from the coordinates that are left.
+
+**The wheat season ends on 20 May, and the screenshots predate that change.** The four wheat stages add up to 140 days (25 + 35 + 50 + 30), and the calendar had wheat running from 1 January to 15 April, which is 105 days, so the last 35 days of the wheat dimension could never be matched and a wheat field never reached Late-Season. The stage durations are the FAO values, so the calendar is the half that moved: the harvest date is now `2025-05-20`, which is day 140 counting 1 January as day 1. The change is in `ingestion/04_build_crop_calendar.py` and `data/crop_calendar/crop_calendar.csv`. Rice is untouched, 130 stage days against 130 calendar days.
+
+Two consequences follow. Wheat, 1 January to 20 May, now overlaps rice, 1 May to 7 September, for 1 to 20 May, so the temporal join in job 07 returns one row per crop for those 20 days, which is the join working as intended rather than duplicated data. And the screenshots under [Evidence from AWS](#evidence-from-aws) were taken before this correction, so the runs they show wrote the old 15 April harvest; nothing was re-run on AWS, and the scripts and the data here carry the corrected calendar.
 
 ## What is in this repository
 
@@ -168,6 +200,10 @@ The fix is small, and it belongs in the raster step so the CSV is clean at the s
 | `glue/02_field_daily_operations.py` | Glue job 2: one row per field per day |
 | `glue/03_crop_stage_dimension.py` | Glue job 3: stage windows with `start_day` and `end_day` |
 | `glue/04_final_ml_ready_dataset.py` | Glue job 4: the curated dataset |
+| `glue/05_water_availability_raw_to_processed.py` | Glue job 5: the water CSV into `processed/`, with casting, null and duplicate handling and business-rule checks |
+| `glue/06_curated_weather_water.py` | Glue job 6: weather joined to water on date |
+| `glue/07_curated_weather_water_crop.py` | Glue job 7: the crop calendar attached with a temporal join |
+| `glue/08_curated_irrigation.py` | Glue job 8: the growth stage attached to every day |
 | `data/weather/` | Five CSVs, 2021 to 2025, 1,826 daily rows |
 | `data/soil/kafr_el_sheikh_soil.csv` | 67,363 pixels with latitude, longitude and the three fractions |
 | `data/crop/kafr_el_sheikh_crops.csv` | 8 rows, 2 crops by 4 stages |
@@ -188,13 +224,13 @@ Not in this repository yet:
 - **The Athena queries as files.** One query is in the screenshot above, but there are no `.sql` files here.
 - **The `crop_calendar` Glue job.** It is in the console with eight runs and has no script in this repository.
 - **The clipped SoilGrids rasters.** `clay_clipped.tif`, `sand_clipped.tif` and `silt_clipped.tif` are the input to the soil step and are not in the repository, so `ingestion/02_build_soil_from_raster.py` cannot run as it stands.
-- **The raw to processed load.** All four jobs in `glue/` read the processed layer, and no script here writes the raw CSVs into it as Parquet, so the chain starts at `processed/` rather than at `raw/`. The `crop_calendar` job is the one job outside `glue/` that could be part of that load.
+- **Most of the raw to processed loads.** Job 05 loads the water CSV into `processed/`, and that is the only load script here. The weather, soil, crop and calendar tables have to be in `processed/` as Parquet before the jobs that read them will run, and no script in this repository writes them there. The `crop_calendar` job in the console is the one that could be the calendar's.
 
 ## How to reproduce
 
 What you need:
 
-- An AWS account, and an S3 bucket. The bucket name `smart-irrigation-data-11` is hard-coded in all four Glue jobs, so either create it under that name or edit the paths.
+- An AWS account, and an S3 bucket. The bucket name `smart-irrigation-data-11` is hard-coded in every Glue job, so either create it under that name or edit the paths.
 - A Glue role with `AWSGlueServiceRole` attached and read and write on the bucket.
 - Python 3.9 or later with `pandas`, `requests` and `numpy` for the ingestion scripts, plus `rasterio` and `pyproj` for the soil step.
 - The three clipped SoilGrids rasters in the working directory before you run the soil step.
@@ -204,8 +240,8 @@ Then:
 1. Create the bucket with `raw/`, `processed/` and `curated/` prefixes.
 2. Run the five scripts in `ingestion/` in order. Each writes its CSV next to where you run it, and each file states what it reads and writes in its module docstring.
 3. Upload the CSVs to `s3://smart-irrigation-data-11/raw/` under the five dataset prefixes.
-4. Load the raw CSVs into `processed/` as Parquet. This step is not in the repository, as noted above, and nothing downstream runs without it.
-5. Run the four Glue jobs in order, `glue/01_field_information.py` through `glue/04_final_ml_ready_dataset.py`. Job 2 needs job 1 and `processed/crop_calendar/` to exist, job 4 needs jobs 2 and 3.
+4. Load the raw CSVs into `processed/` as Parquet. Job 05 does this for the water. For the weather, soil, crop and calendar there is no load script in this repository, and nothing downstream runs until those tables are there.
+5. Run the Glue jobs. For the irrigation branch, `glue/05_water_availability_raw_to_processed.py` first, then `06`, `07` and `08` in that order. For the field branch, `01`, `02` and `03` (job 02 needs job 01 and `processed/crop_calendar/`), then `04`, which needs 02, 03 and the processed weather, water and soil tables.
 6. Point Athena at the curated prefix. In the console that is database `smart_irrigation_curated_db` and table `final_ml_ready_dataset`, partitioned by season; the query in the screenshots above returns 100 rows in about a second. The query files themselves are not in this repository.
 
 ## Author
