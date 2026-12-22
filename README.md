@@ -98,8 +98,8 @@ flowchart TB
     end
 
     subgraph CUR["S3 curated"]
-        C1[("🗄️ final ML dataset")]
         C2[("🗄️ curated irrigation")]
+        C1[("🗄️ final ML dataset")]
     end
 
     AT["📊 Athena"]
