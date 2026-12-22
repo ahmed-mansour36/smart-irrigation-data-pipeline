@@ -221,8 +221,6 @@ The screenshots under [Evidence from AWS](#evidence-from-aws) were taken before 
 
 ## What is in this repository
 
-Everything under `glue/` numbered 01 to 08, the five scripts in `ingestion/` and the data in `data/` come from the original project. Four things were written for this repository: the load scripts `glue/00a` to `glue/00d`, which close the raw to processed gap; the module docstring at the top of every script; the wheat harvest date; and the `+1` in job 08's `days_since_planting`. The last two are explained under [Data quality](#data-quality).
-
 
 | Path | What it is |
 |---|---|
