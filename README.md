@@ -177,15 +177,19 @@ Screenshots from the account the pipeline runs in: the Glue jobs and their run h
 
 ## Data quality
 
-Two things in this data are worth knowing before you use it.
+Three things in this data are worth knowing before you use it.
 
 **6,949 of the 67,363 soil rows come back with clay, sand and silt all at zero.** That is 10.3% of the table. The nodata mask in `ingestion/02_build_soil_from_raster.py` only drops pixels that return `-9999`, so a pixel that is zero in all three rasters passes it and becomes a row. A pixel with no clay, no sand and no silt is not a soil measurement, and the rows are in the published CSV as they came out of the rasters. They are not filtered today, and they matter twice over: job 1 builds a field from every distinct coordinate in the soil table, so these pixels become fields, and job 4 joins the zeros onto those fields rather than nulls.
 
 The fix is small, and it belongs in the raster step so the CSV is clean at the source: add the zero test to `valid_mask` in `ingestion/02_build_soil_from_raster.py`, dropping pixels where all three fractions are zero, which leaves 60,414 rows. Filtering the table instead works too, but then the field count has to be rebuilt, because the fields are derived from the coordinates that are left.
 
-**The wheat season ends on 20 May, and the screenshots predate that change.** The four wheat stages add up to 140 days (25 + 35 + 50 + 30), and the calendar had wheat running from 1 January to 15 April, which is 105 days, so the last 35 days of the wheat dimension could never be matched and a wheat field never reached Late-Season. The stage durations are the FAO values, so the calendar is the half that moved: the harvest date is now `2025-05-20`, which is day 140 counting 1 January as day 1. The change is in `ingestion/04_build_crop_calendar.py` and `data/crop_calendar/crop_calendar.csv`. Rice is untouched, 130 stage days against 130 calendar days.
+**The wheat season now ends on 20 May.** The four wheat stages add up to 140 days (25 + 35 + 50 + 30), and the calendar had wheat running from 1 January to 15 April, which is 105 days, so the last 35 days of the wheat dimension could never be matched and a wheat field never reached Late-Season. The stage durations are the FAO values, so the calendar is the half that moved: the harvest date is now `2025-05-20`, which is day 140 counting 1 January as day 1. The change is in `ingestion/04_build_crop_calendar.py` and `data/crop_calendar/crop_calendar.csv`. Rice is untouched, 130 stage days against 130 calendar days.
 
-Two consequences follow. Wheat, 1 January to 20 May, now overlaps rice, 1 May to 7 September, for 1 to 20 May, so the temporal join in job 07 returns one row per crop for those 20 days, which is the join working as intended rather than duplicated data. And the screenshots under [Evidence from AWS](#evidence-from-aws) were taken before this correction, so the runs they show wrote the old 15 April harvest; nothing was re-run on AWS, and the scripts and the data here carry the corrected calendar.
+Wheat, 1 January to 20 May, now overlaps rice, 1 May to 7 September, for 1 to 20 May, so the temporal join in job 07 returns one row per crop for those 20 days. That is the join working as intended, not duplicated data.
+
+**The irrigation branch counted the planting day as day zero.** Job 08 computed `days_since_planting` as `datediff(date, planting_date)`, while the stage dimension starts at `start_day` 1, so the planting day matched no stage and every crop-season carried a leading row with a null stage. It now adds 1, as job 04 does, so the planting day is day 1: the 130 day rice season runs 1 to 130 against stages that run 1 to 130, and the 140 day wheat season runs 1 to 140 against stages that run 1 to 140.
+
+The screenshots under [Evidence from AWS](#evidence-from-aws) were taken before both corrections above: the runs they show wrote the old 15 April harvest and the day-zero count. Nothing was re-run on AWS, and the scripts and the data here carry both fixes.
 
 ## What is in this repository
 

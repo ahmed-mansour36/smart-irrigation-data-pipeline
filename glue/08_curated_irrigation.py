@@ -4,8 +4,9 @@ Reads   s3://smart-irrigation-data-11/curated/curated_weather_water_crop/ and
         s3://smart-irrigation-data-11/processed/crop_stage_dimension/ (parquet)
 Writes  s3://smart-irrigation-data-11/curated/curated_irrigation/ (parquet)
 
-days_since_planting is datediff(date, planting_date), and the stage is the row
-whose start_day and end_day bracket it.
+days_since_planting is datediff(date, planting_date) + 1, so the planting day is
+day 1 and the last day of the season is the season's length in days; the stage is
+the row whose start_day and end_day bracket it.
 """
 import sys
 from awsglue.context import GlueContext
@@ -30,7 +31,7 @@ df_dim = spark.read.parquet(crop_stage_dim_path).alias("dim")
 
 # 3. Compute days_since_planting and apply the alias 'wwd'
 df_with_days = df_wwc.withColumn(
-    "days_since_planting", datediff(col("date"), col("planting_date"))
+    "days_since_planting", datediff(col("date"), col("planting_date")) + 1
 ).alias("wwd")
 
 # 4. Select only the business columns from the dimension
